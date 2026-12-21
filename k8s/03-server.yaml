@@ -30,6 +30,11 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: mysql-root-password
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-api-token
+                  key: api-token
             - name: MYSQL_DATABASE
               value: "appdb"
             - name: KAFKA_BROKER

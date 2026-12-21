@@ -1,10 +1,15 @@
 const express = require('express');
 const { rateLimit } = require('express-rate-limit');
-const { randomBytes } = require('crypto');
+const { randomBytes, timingSafeEqual } = require('crypto');
 const mysql = require('mysql2/promise');
 const { Kafka, Partitioners } = require('kafkajs');
 
 const app = express();
+const apiToken = process.env.API_TOKEN;
+if (!apiToken || apiToken.length < 32) {
+  throw new Error('API_TOKEN must be configured with at least 32 characters');
+}
+
 app.set('trust proxy', 1);
 app.use(express.json());
 app.use('/api', rateLimit({
@@ -50,6 +55,21 @@ initKafka();
 
 app.get(['/healthz', '/api/healthz'], (req, res) => {
   res.status(200).json({ status: 'UP', kafka: kafkaConnected });
+});
+
+app.use('/api/orders', (req, res, next) => {
+  const authorization = req.get('authorization') || '';
+  if (!authorization.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const suppliedToken = Buffer.from(authorization.slice(7));
+  const expectedToken = Buffer.from(apiToken);
+  if (suppliedToken.length !== expectedToken.length || !timingSafeEqual(suppliedToken, expectedToken)) {
+    return res.status(401).json({ error: 'Invalid authentication token' });
+  }
+
+  next();
 });
 
 app.get('/api/orders', async (req, res) => {
