@@ -76,8 +76,13 @@ Docker Desktop Kubernetes can use images built by Docker directly. For another c
 Create the database credential directly in the cluster before deploying. This command generates a random password; do not commit generated credentials to the repository.
 
 ### Bash
+mysql_password="$(openssl rand -base64 32)"
+kafka_password="$(openssl rand -base64 32)"
 kubectl create secret generic app-secrets \
-  --from-literal=mysql-root-password="$(openssl rand -base64 32)"
+  --from-literal=mysql-root-password="$mysql_password" \
+  --from-literal=kafka-username="kafka" \
+  --from-literal=kafka-password="$kafka_password" \
+  --from-literal=kafka-jaas-config="org.apache.kafka.common.security.plain.PlainLoginModule required username=\"kafka\" password=\"${kafka_password}\" user_kafka=\"${kafka_password}\";"
 
 Deploy the numbered manifests, which are the supported set for this application. Do not apply `k8s/order-platform.yaml` with them:
 
