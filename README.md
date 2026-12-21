@@ -118,6 +118,11 @@ Initialize the schema from `database/schema.sql` on a fresh database before usin
 ### Bash
 kubectl exec -i deployment/mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" appdb' < database/schema.sql
 
+For an existing database created with the previous schema, apply the event-history migration before deploying the updated server:
+
+### Bash
+kubectl exec -i deployment/mysql -- sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" appdb' < database/migrations/001_preserve_order_event_history.sql
+
 ## Access the Application:
 Port-forward the client service to your local machine:
 
