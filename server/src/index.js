@@ -1,13 +1,16 @@
 const express = require('express');
-const cors = require('cors');
 const { rateLimit } = require('express-rate-limit');
-const { randomBytes } = require('crypto');
+const { randomBytes, timingSafeEqual } = require('crypto');
 const mysql = require('mysql2/promise');
 const { Kafka, Partitioners } = require('kafkajs');
 
 const app = express();
+const apiToken = process.env.API_TOKEN;
+if (!apiToken || apiToken.length < 32) {
+  throw new Error('API_TOKEN must be configured with at least 32 characters');
+}
+
 app.set('trust proxy', 1);
-app.use(cors());
 app.use(express.json());
 app.use('/api', rateLimit({
   windowMs: 60 * 1000,
@@ -52,6 +55,21 @@ initKafka();
 
 app.get(['/healthz', '/api/healthz'], (req, res) => {
   res.status(200).json({ status: 'UP', kafka: kafkaConnected });
+});
+
+app.use('/api/orders', (req, res, next) => {
+  const authorization = req.get('authorization') || '';
+  if (!authorization.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const suppliedToken = Buffer.from(authorization.slice(7));
+  const expectedToken = Buffer.from(apiToken);
+  if (suppliedToken.length !== expectedToken.length || !timingSafeEqual(suppliedToken, expectedToken)) {
+    return res.status(401).json({ error: 'Invalid authentication token' });
+  }
+
+  next();
 });
 
 app.get('/api/orders', async (req, res) => {
@@ -181,12 +199,29 @@ app.get('/api/orders/:id/events', async (req, res) => {
 });
 
 app.delete('/api/orders/:id', async (req, res) => {
+  let connection;
   try {
-    await pool.query('DELETE FROM order_events WHERE order_id = ?', [req.params.id]);
-    await pool.query('DELETE FROM orders WHERE id = ?', [req.params.id]);
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [orders] = await connection.query('SELECT status FROM orders WHERE id = ? FOR UPDATE', [req.params.id]);
+    if (orders.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    await connection.query(
+      'INSERT INTO order_events (order_id, from_status, to_status, event_note) VALUES (?, ?, ?, ?)',
+      [req.params.id, orders[0].status, 'DELETED', 'Order deleted']
+    );
+    await connection.query('DELETE FROM orders WHERE id = ?', [req.params.id]);
+    await connection.commit();
     res.json({ message: 'Order deleted' });
   } catch (err) {
+    if (connection) await connection.rollback().catch(() => {});
     res.status(500).json({ error: err.message });
+  } finally {
+    if (connection) connection.release();
   }
 });
 
