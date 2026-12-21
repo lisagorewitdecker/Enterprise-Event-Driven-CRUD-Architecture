@@ -158,10 +158,20 @@ export default function App() {
     e.preventDefault();
     if (!editingOrder) return;
     try {
+      const updates = {
+        customer_name: editingOrder.customer_name,
+        item_name: editingOrder.item_name,
+      };
+      if (editingOrder.status === 'PENDING') {
+        updates.quantity = editingOrder.quantity;
+        updates.total_amount = editingOrder.total_amount;
+      }
+
+      const res = await fetch(`/api/orders/${editingOrder.id}`, {
       const res = await authenticatedFetch(`/api/orders/${editingOrder.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingOrder),
+        body: JSON.stringify(updates),
       });
       if (res.ok) {
         invalidateOrdersRequests();
@@ -491,32 +501,17 @@ export default function App() {
                         style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                     />
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Quantity</label>
-                      <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={editingOrder.quantity}
-                          onChange={(e) => setEditingOrder((current) => ({ ...current, quantity: parseInt(e.target.value, 10) || 1 }))}
-                          style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Status</label>
-                      <select
-                          value={editingOrder.status}
-                          onChange={(e) => setEditingOrder((current) => ({ ...current, status: e.target.value }))}
-                          style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}>
-                        <option value="PENDING">PENDING</option>
-                        <option value="VALIDATING">VALIDATING</option>
-                        <option value="PAYMENT_PROCESSED">PAYMENT_PROCESSED</option>
-                        <option value="FULFILLED">FULFILLED</option>
-                        <option value="FAILED">FAILED</option>
-                        <option value="CANCELLED">CANCELLED</option>
-                      </select>
-                    </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Quantity</label>
+                    <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        disabled={editingOrder.status !== 'PENDING'}
+                        value={editingOrder.quantity}
+                        onChange={(e) => setEditingOrder((current) => ({ ...current, quantity: parseInt(e.target.value, 10) || 1 }))}
+                        style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
+                    />
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
                     <button
