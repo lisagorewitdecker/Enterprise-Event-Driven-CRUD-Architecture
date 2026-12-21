@@ -84,7 +84,7 @@ app.get('/api/orders', async (req, res) => {
     const [rows] = await pool.query('SELECT * FROM orders ORDER BY id DESC');
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -125,7 +125,7 @@ app.post('/api/orders', async (req, res) => {
 
     res.status(201).json({ id: orderId, order_number: orderNumber, status: 'PENDING' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -146,7 +146,7 @@ app.post('/api/orders/:id/cancel', async (req, res) => {
 
     res.json({ message: 'Order cancelled', id });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -189,6 +189,7 @@ app.put('/api/orders/:id', async (req, res) => {
     await connection.commit();
     res.json({ message: 'Order updated successfully', id });
   } catch (err) {
+    res.status(500).json({ error: 'Internal server error' });
     if (connection) await connection.rollback();
     res.status(500).json({ error: err.message });
   } finally {
@@ -201,7 +202,7 @@ app.get('/api/orders/:id/events', async (req, res) => {
     const [rows] = await pool.query('SELECT * FROM order_events WHERE order_id = ? ORDER BY created_at ASC', [req.params.id]);
     res.json(rows);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Internal server error' });
   }
 });
 
@@ -225,6 +226,7 @@ app.delete('/api/orders/:id', async (req, res) => {
     await connection.commit();
     res.json({ message: 'Order deleted' });
   } catch (err) {
+    res.status(500).json({ error: 'Internal server error' });
     if (connection) await connection.rollback().catch(() => {});
     res.status(500).json({ error: err.message });
   } finally {
