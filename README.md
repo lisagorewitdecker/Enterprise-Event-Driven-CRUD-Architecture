@@ -79,6 +79,16 @@ Create the database credential directly in the cluster before deploying. This co
 kubectl create secret generic app-secrets \
   --from-literal=mysql-root-password="$(openssl rand -base64 32)"
 
+Create a separate API token for order access. Keep it available so you can enter it in the dashboard; the token must contain at least 32 characters. Do not commit generated credentials to the repository.
+
+### Bash
+API_TOKEN="$(openssl rand -hex 32)"
+kubectl create secret generic app-api-token \
+  --from-literal=api-token="$API_TOKEN"
+printf 'Dashboard API token: %s\n' "$API_TOKEN"
+
+The dashboard prompts for this API token and keeps it in memory only; enter it again after refreshing the page. All order API requests, including requests made directly to the server service, require the token; `/healthz` and `/api/healthz` remain public for Kubernetes probes. Use HTTPS when exposing the dashboard beyond a trusted local environment so the token is protected in transit.
+
 Deploy the numbered manifests, which are the supported set for this application. Do not apply `k8s/order-platform.yaml` with them:
 
 ### Bash
