@@ -30,10 +30,25 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: mysql-root-password
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-api-token
+                  key: api-token
             - name: MYSQL_DATABASE
               value: "appdb"
             - name: KAFKA_BROKER
               value: "kafka-service:9092"
+            - name: KAFKA_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: kafka-username
+            - name: KAFKA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: kafka-password
           resources:
             requests:
               cpu: "100m"
