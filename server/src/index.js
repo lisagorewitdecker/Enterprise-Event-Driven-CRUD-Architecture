@@ -127,26 +127,47 @@ app.post('/api/orders/:id/cancel', async (req, res) => {
 
 app.put('/api/orders/:id', async (req, res) => {
   const { id } = req.params;
-  const { customer_name, item_name, quantity, total_amount, status } = req.body;
+  const { customer_name, item_name, quantity, total_amount } = req.body;
+  const hasFinancialChanges = quantity !== undefined || total_amount !== undefined;
+  let connection;
 
   try {
-    const [existing] = await pool.query('SELECT status FROM orders WHERE id = ?', [id]);
-    if (existing.length === 0) return res.status(404).json({ error: 'Order not found' });
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [existing] = await connection.query('SELECT status FROM orders WHERE id = ? FOR UPDATE', [id]);
+    if (existing.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
     const fromStatus = existing[0].status;
+    if (Object.prototype.hasOwnProperty.call(req.body, 'status')) {
+      await connection.rollback();
+      return res.status(400).json({ error: 'Order status cannot be changed through this endpoint' });
+    }
+    if (hasFinancialChanges && fromStatus !== 'PENDING') {
+      await connection.rollback();
+      return res.status(409).json({ error: 'Quantity and total amount can only be changed while an order is PENDING' });
+    }
 
-    await pool.query(
-        `UPDATE orders SET customer_name = COALESCE(?, customer_name), item_name = COALESCE(?, item_name), quantity = COALESCE(?, quantity), total_amount = COALESCE(?, total_amount), status = COALESCE(?, status) WHERE id = ?`,
-        [customer_name, item_name, quantity, total_amount, status, id]
+    await connection.query(
+        `UPDATE orders SET customer_name = COALESCE(?, customer_name), item_name = COALESCE(?, item_name), quantity = COALESCE(?, quantity), total_amount = COALESCE(?, total_amount) WHERE id = ?`,
+        [customer_name, item_name, quantity, total_amount, id]
     );
 
-    await pool.query(
+    await connection.query(
         'INSERT INTO order_events (order_id, from_status, to_status, event_note) VALUES (?, ?, ?, ?)',
-        [id, fromStatus, status || fromStatus, 'Order details updated']
+        [id, fromStatus, fromStatus, 'Order details updated']
     );
 
+    await connection.commit();
     res.json({ message: 'Order updated successfully', id });
   } catch (err) {
+    if (connection) await connection.rollback();
     res.status(500).json({ error: err.message });
+  } finally {
+    if (connection) connection.release();
   }
 });
 
