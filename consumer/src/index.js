@@ -16,6 +16,11 @@ const pool = mysql.createPool({
 const kafka = new Kafka({
     clientId: 'order-consumer-worker',
     brokers: [process.env.KAFKA_BROKER || 'kafka-service:9092'],
+    sasl: {
+        mechanism: 'plain',
+        username: process.env.KAFKA_USERNAME,
+        password: process.env.KAFKA_PASSWORD,
+    },
     retry: {
         initialRetryTime: 300,
         retries: 10,

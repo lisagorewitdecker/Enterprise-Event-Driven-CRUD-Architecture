@@ -30,3 +30,13 @@ spec:
               value: "appdb"
             - name: KAFKA_BROKER
               value: "kafka-service:9092"
+            - name: KAFKA_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: kafka-username
+            - name: KAFKA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: kafka-password

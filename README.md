@@ -76,8 +76,13 @@ Docker Desktop Kubernetes can use images built by Docker directly. For another c
 Create the database credential directly in the cluster before deploying. This command generates a random password; do not commit generated credentials to the repository.
 
 ### Bash
+mysql_password="$(openssl rand -base64 32)"
+kafka_password="$(openssl rand -base64 32)"
 kubectl create secret generic app-secrets \
-  --from-literal=mysql-root-password="$(openssl rand -base64 32)"
+  --from-literal=mysql-root-password="$mysql_password" \
+  --from-literal=kafka-username="kafka" \
+  --from-literal=kafka-password="$kafka_password" \
+  --from-literal=kafka-jaas-config="org.apache.kafka.common.security.plain.PlainLoginModule required username=\"kafka\" password=\"${kafka_password}\" user_kafka=\"${kafka_password}\";"
 
 Create a separate API token for order access. Keep it available so you can enter it in the dashboard; the token must contain at least 32 characters. Do not commit generated credentials to the repository.
 
