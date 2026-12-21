@@ -5,6 +5,8 @@ const mysql = require('mysql2/promise');
 const { Kafka, Partitioners } = require('kafkajs');
 
 const app = express();
+app.set('trust proxy', false);
+app.use(cors());
 const apiToken = process.env.API_TOKEN;
 if (!apiToken || apiToken.length < 32) {
   throw new Error('API_TOKEN must be configured with at least 32 characters');
