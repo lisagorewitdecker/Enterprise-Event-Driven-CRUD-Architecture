@@ -6,7 +6,7 @@ const mysql = require('mysql2/promise');
 const { Kafka, Partitioners } = require('kafkajs');
 
 const app = express();
-app.set('trust proxy', 1);
+app.set('trust proxy', false);
 app.use(cors());
 app.use(express.json());
 app.use('/api', rateLimit({
