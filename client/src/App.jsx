@@ -15,6 +15,9 @@ const formatAmount = (amount) => {
 
 export default function App() {
   const [orders, setOrders] = useState([]);
+  const [apiToken, setApiToken] = useState('');
+  const [apiTokenInput, setApiTokenInput] = useState('');
+  const [authError, setAuthError] = useState('');
   const [isConnected, setIsConnected] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -26,13 +29,36 @@ export default function App() {
 
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
 
+  const authenticatedFetch = useCallback(async (url, options = {}) => {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        ...options.headers,
+        Authorization: ['Bearer', apiToken].join(' '),
+      },
+    });
+    if (response.status === 401) {
+      ordersRequestGeneration.current += 1;
+      ordersRequestPending.current = false;
+      setIsRefreshing(false);
+      setApiToken('');
+      setApiTokenInput('');
+      setAuthError('The API token was rejected. Check the token and try again.');
+      setOrders([]);
+      setSelectedOrder(null);
+      setTimeline([]);
+      setEditingOrder(null);
+    }
+    return response;
+  }, [apiToken]);
+
   const fetchOrders = useCallback(async (skipIfPending = false) => {
     if (skipIfPending && ordersRequestPending.current) return;
     const requestGeneration = ++ordersRequestGeneration.current;
     ordersRequestPending.current = true;
     setIsRefreshing(true);
     try {
-      const res = await fetch('/api/orders');
+      const res = await authenticatedFetch('/api/orders');
       if (res.ok) {
         const data = await res.json();
         if (requestGeneration === ordersRequestGeneration.current) {
@@ -53,7 +79,7 @@ export default function App() {
         setIsRefreshing(false);
       }
     }
-  }, []);
+  }, [authenticatedFetch]);
 
   const invalidateOrdersRequests = () => {
     ordersRequestGeneration.current += 1;
@@ -62,15 +88,35 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (!apiToken) return undefined;
     fetchOrders();
     const interval = setInterval(() => fetchOrders(true), 3000);
     return () => clearInterval(interval);
-  }, [fetchOrders]);
+  }, [apiToken, fetchOrders]);
+
+  const handleAuthentication = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setApiToken(apiTokenInput);
+  };
+
+  const handleSignOut = () => {
+    ordersRequestGeneration.current += 1;
+    ordersRequestPending.current = false;
+    setIsRefreshing(false);
+    setApiToken('');
+    setApiTokenInput('');
+    setOrders([]);
+    setSelectedOrder(null);
+    setTimeline([]);
+    setEditingOrder(null);
+    setAuthError('');
+  };
 
   const handleCreate = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/orders', {
+      const res = await authenticatedFetch('/api/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -95,7 +141,7 @@ export default function App() {
   const handleCancelOrder = async (id, orderNumber) => {
     if (!window.confirm(`Cancel order ${orderNumber}?`)) return;
     try {
-      const res = await fetch(`/api/orders/${id}/cancel`, { method: 'POST' });
+      const res = await authenticatedFetch(`/api/orders/${id}/cancel`, { method: 'POST' });
       if (res.ok) {
         invalidateOrdersRequests();
         fetchOrders();
@@ -112,10 +158,20 @@ export default function App() {
     e.preventDefault();
     if (!editingOrder) return;
     try {
+      const updates = {
+        customer_name: editingOrder.customer_name,
+        item_name: editingOrder.item_name,
+      };
+      if (editingOrder.status === 'PENDING') {
+        updates.quantity = editingOrder.quantity;
+        updates.total_amount = editingOrder.total_amount;
+      }
+
       const res = await fetch(`/api/orders/${editingOrder.id}`, {
+      const res = await authenticatedFetch(`/api/orders/${editingOrder.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingOrder),
+        body: JSON.stringify(updates),
       });
       if (res.ok) {
         invalidateOrdersRequests();
@@ -133,7 +189,7 @@ export default function App() {
   const handleDelete = async (id, orderNumber) => {
     if (!window.confirm(`Delete order ${orderNumber}? This will also clear its audit events.`)) return;
     try {
-      const res = await fetch(`/api/orders/${id}`, { method: 'DELETE' });
+      const res = await authenticatedFetch(`/api/orders/${id}`, { method: 'DELETE' });
       if (res.ok) {
         invalidateOrdersRequests();
         setOrders((prev) => prev.filter((o) => o.id !== id));
@@ -157,7 +213,7 @@ export default function App() {
 
     for (let i = 0; i < items.length; i++) {
       try {
-        const res = await fetch('/api/orders', {
+        const res = await authenticatedFetch('/api/orders', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -182,7 +238,7 @@ export default function App() {
     setSelectedOrder(order);
     setLoadingTimeline(true);
     try {
-      const res = await fetch(`/api/orders/${order.id}/events`);
+      const res = await authenticatedFetch(`/api/orders/${order.id}/events`);
       if (res.ok) {
         const events = await res.json();
         setTimeline(Array.isArray(events) ? events : []);
@@ -193,6 +249,32 @@ export default function App() {
       setLoadingTimeline(false);
     }
   };
+
+  if (!apiToken) {
+    return (
+      <main style={{ maxWidth: '420px', margin: '15vh auto', padding: '24px', fontFamily: 'system-ui, -apple-system, sans-serif', color: '#1f2937' }}>
+        <h1 style={{ fontSize: '24px' }}>Order Dashboard</h1>
+        <p>Enter the API token configured by the administrator to view and manage orders.</p>
+        <form onSubmit={handleAuthentication} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <label htmlFor="api-token">API token</label>
+          <input
+            id="api-token"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={apiTokenInput}
+            onChange={(e) => setApiTokenInput(e.target.value)}
+            style={{ padding: '10px', border: '1px solid #d1d5db', borderRadius: '6px' }}
+          />
+          {authError && <p role="alert" style={{ color: '#b91c1c', margin: 0 }}>{authError}</p>}
+          <button type="submit" style={{ background: '#111827', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '6px', fontWeight: '600', cursor: 'pointer' }}>
+            Connect
+          </button>
+        </form>
+      </main>
+    );
+  }
+
 // Calculate metrics
   const totalOrders = orders.length;
   const fulfilledOrders = orders.filter(o => o.status === 'FULFILLED').length;
@@ -231,6 +313,12 @@ export default function App() {
             <p style={{ margin: '6px 0 0 0', color: '#6b7280', fontSize: '14px' }}>React 18 • Express API Gateway • Apache Kafka • MySQL 8 • Kubernetes</p>
           </div>
           <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+            <button
+                type="button"
+                onClick={handleSignOut}
+                style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db', padding: '9px 16px', borderRadius: '6px', fontWeight: '600', cursor: 'pointer' }}>
+              Sign out
+            </button>
             <button
                 type="button"
                 onClick={simulateBurst}
@@ -413,32 +501,17 @@ export default function App() {
                         style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                     />
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Quantity</label>
-                      <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={editingOrder.quantity}
-                          onChange={(e) => setEditingOrder((current) => ({ ...current, quantity: parseInt(e.target.value, 10) || 1 }))}
-                          style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
-                      />
-                    </div>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Status</label>
-                      <select
-                          value={editingOrder.status}
-                          onChange={(e) => setEditingOrder((current) => ({ ...current, status: e.target.value }))}
-                          style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}>
-                        <option value="PENDING">PENDING</option>
-                        <option value="VALIDATING">VALIDATING</option>
-                        <option value="PAYMENT_PROCESSED">PAYMENT_PROCESSED</option>
-                        <option value="FULFILLED">FULFILLED</option>
-                        <option value="FAILED">FAILED</option>
-                        <option value="CANCELLED">CANCELLED</option>
-                      </select>
-                    </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Quantity</label>
+                    <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        disabled={editingOrder.status !== 'PENDING'}
+                        value={editingOrder.quantity}
+                        onChange={(e) => setEditingOrder((current) => ({ ...current, quantity: parseInt(e.target.value, 10) || 1 }))}
+                        style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
+                    />
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
                     <button
