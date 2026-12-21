@@ -160,12 +160,29 @@ app.get('/api/orders/:id/events', async (req, res) => {
 });
 
 app.delete('/api/orders/:id', async (req, res) => {
+  let connection;
   try {
-    await pool.query('DELETE FROM order_events WHERE order_id = ?', [req.params.id]);
-    await pool.query('DELETE FROM orders WHERE id = ?', [req.params.id]);
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    const [orders] = await connection.query('SELECT status FROM orders WHERE id = ? FOR UPDATE', [req.params.id]);
+    if (orders.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    await connection.query(
+      'INSERT INTO order_events (order_id, from_status, to_status, event_note) VALUES (?, ?, ?, ?)',
+      [req.params.id, orders[0].status, 'DELETED', 'Order deleted']
+    );
+    await connection.query('DELETE FROM orders WHERE id = ?', [req.params.id]);
+    await connection.commit();
     res.json({ message: 'Order deleted' });
   } catch (err) {
+    if (connection) await connection.rollback().catch(() => {});
     res.status(500).json({ error: err.message });
+  } finally {
+    if (connection) connection.release();
   }
 });
 

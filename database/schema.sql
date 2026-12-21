@@ -20,7 +20,5 @@ CREATE TABLE IF NOT EXISTS order_events (
   event_note TEXT NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY order_events_order_id (order_id),
-  CONSTRAINT order_events_order_id_foreign
-    FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE
+  KEY order_events_order_id (order_id)
 );
