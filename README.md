@@ -5,7 +5,7 @@
 This project simulates a high-throughput e-commerce order processing system. Instead of synchronous, blocking API calls, it utilizes an Event-Driven Architecture (EDA). The Express.js API Gateway handles immediate CRUD operations and database persistence, while delegating heavy business logic (like payment processing and fulfillment) to an asynchronous Apache Kafka background worker.
 
 ### 🏗️ Architecture & 
-Data Flow Client (React 18): Provides a real-time dashboard with metric cards, order creation forms, and an audit ledger.
+Data Flow Client (React 19): Provides a real-time dashboard with metric cards, order creation forms, and an audit ledger.
 
 API Gateway (Express.js): Receives HTTP requests, saves the initial PENDING state to MySQL, and publishes an OrderSubmitted event to Kafka.
 
@@ -18,7 +18,7 @@ Database (MySQL 8): Maintains the source of truth for current order states and a
 Orchestration (Kubernetes): Manages the deployment, scaling, and networking of all microservices via internal services and an Nginx ingress/proxy.
 
 ### 🛠️ Tech Stack
-Frontend: React 18, Vite, CSS Flexbox/Grid
+Frontend: React 19, Vite, CSS Flexbox/Grid
 
 Backend: Node.js, Express.js, KafkaJS
 
@@ -27,6 +27,25 @@ Database: MySQL 8
 Message Broker: Apache Kafka & Zookeeper
 
 Infrastructure: Kubernetes, Docker, Nginx
+
+### 🧪 Running Tests
+Run the test suite from each service directory:
+
+```bash
+cd server && npm ci && npm test
+cd ../consumer && npm ci && npm test
+cd ../client && npm ci && npm test && npm run build
+```
+
+The server and consumer integration suites use real MySQL and Kafka services. Start the test dependencies, run both suites from an in-network Node runner, and stop the services with:
+
+```bash
+docker compose -f docker-compose.test.yml up -d --wait
+docker compose -f docker-compose.test.yml --profile integration run --rm integration-runner sh -c 'npm --prefix server ci && npm --prefix server run test:integration && npm --prefix consumer ci && npm --prefix consumer run test:integration'
+docker compose -f docker-compose.test.yml down
+```
+
+Integration suites are skipped unless `INTEGRATION_TESTS=1` is set. To use non-default host ports, set `MYSQL_PORT` and `KAFKA_PORT` when starting Compose; the in-network test runner continues to use the service ports.
 
 ### ✨ Key Features
 Event-Driven State Machine: Orders transition automatically from PENDING ➔ VALIDATING ➔ PAYMENT_PROCESSED ➔ FULFILLED.
@@ -53,7 +72,7 @@ Clone the repository:
 ### Bash
 git clone https://github.com/lisagorewitdecker/Enterprise-Event-Driven-CRUD-Architecture.git
 cd Enterprise-Event-Driven-CRUD-Architecture
-Build the application images using the tags referenced by the manifests. Before running these commands, install Node.js 22.12 or newer and npm locally. The client build creates the `dist` directory required by `client/Dockerfile`:
+Build the application images using the tags referenced by the manifests. Install Node.js 24 and npm locally to run the client checks; the multi-stage client Dockerfile builds its own production assets:
 
 ### Bash
 cd client

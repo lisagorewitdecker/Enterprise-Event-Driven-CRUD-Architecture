@@ -4,7 +4,9 @@
   "main": "src/index.js",
   "packageManager": "npm",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "test": "node --test \"test/*.test.js\"",
+    "test:integration": "node --test --test-concurrency=1 \"test/integration/*.test.js\""
   },
   "dependencies": {
     "cors": "^2.8.5",
