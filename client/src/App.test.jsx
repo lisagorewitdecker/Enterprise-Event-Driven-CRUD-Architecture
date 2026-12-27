@@ -44,6 +44,34 @@ describe('App authentication flow', () => {
     }));
   });
 
+  it('trims surrounding whitespace from a pasted API token', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => [],
+    }));
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('API token'), { target: { value: ' \ntest-api-token\n ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith('/api/orders', {
+      headers: { Authorization: 'Bearer test-api-token' },
+    }));
+  });
+
+  it('rejects whitespace-only API tokens without making a request', () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('API token'), { target: { value: ' \n  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+
+    expect(screen.getByRole('alert').textContent).toBe('Enter an API token.');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('returns to login with an error when the API rejects the token', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 401, ok: false }));
 
