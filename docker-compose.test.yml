@@ -39,7 +39,7 @@ services:
       start_period: 30s
 
   integration-runner:
-    image: node:24-alpine
+    image: node:26-alpine
     profiles: [integration]
     working_dir: /workspace
     volumes:
