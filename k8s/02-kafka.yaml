@@ -31,7 +31,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: kafka
-          image: apache/kafka:latest
+          image: apache/kafka:3.9.1
           ports:
             - containerPort: 9092
               name: client

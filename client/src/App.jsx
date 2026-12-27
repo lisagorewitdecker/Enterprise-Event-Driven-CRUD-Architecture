@@ -126,7 +126,6 @@ export default function App() {
       });
       if (res.ok) {
         invalidateOrdersRequests();
-        setFormData({ customer_name: '', item_name: '', quantity: 1, total_amount: '', simulate_failure: false });
         setFormData({ ...INITIAL_FORM_DATA });
         fetchOrders();
       } else {
@@ -167,7 +166,6 @@ export default function App() {
         updates.total_amount = editingOrder.total_amount;
       }
 
-      const res = await fetch(`/api/orders/${editingOrder.id}`, {
       const res = await authenticatedFetch(`/api/orders/${editingOrder.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -310,7 +308,7 @@ export default function App() {
               </span>
             </div>
             <h2 style={{ margin: '6px 0 0 0', fontSize: '20px', fontWeight: '500', color: '#4b5563' }}>Order Processing Dashboard</h2>
-            <p style={{ margin: '6px 0 0 0', color: '#6b7280', fontSize: '14px' }}>React 18 • Express API Gateway • Apache Kafka • MySQL 8 • Kubernetes</p>
+            <p style={{ margin: '6px 0 0 0', color: '#6b7280', fontSize: '14px' }}>React 19 • Express API Gateway • Apache Kafka • MySQL 8 • Kubernetes</p>
           </div>
           <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
             <button
@@ -327,7 +325,7 @@ export default function App() {
             </button>
             <button
                 type="button"
-                onClick={fetchOrders}
+                onClick={() => fetchOrders()}
                 disabled={isRefreshing}
                 style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db', padding: '9px 16px', borderRadius: '6px', fontWeight: '600', cursor: isRefreshing ? 'wait' : 'pointer' }}>
               {isRefreshing ? '🔄 Refreshing...' : '🔄 Refresh'}
