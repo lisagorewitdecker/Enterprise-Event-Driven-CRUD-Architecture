@@ -97,7 +97,12 @@ export default function App() {
   const handleAuthentication = (e) => {
     e.preventDefault();
     setAuthError('');
-    setApiToken(apiTokenInput);
+    const token = apiTokenInput.trim();
+    if (!token) {
+      setAuthError('Enter an API token.');
+      return;
+    }
+    setApiToken(token);
   };
 
   const handleSignOut = () => {
