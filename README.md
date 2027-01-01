@@ -103,6 +103,8 @@ minikube image load client:latest
 
 Docker Desktop Kubernetes can use images built by Docker directly. For another cluster, push these tags to a registry accessible to the cluster and update the image references in the corresponding manifests.
 
+For free hosting on Oracle Cloud Always Free with k3s and Tailscale Funnel, see the [Oracle k3s deployment guide](docs/deploy-oracle-k3s.md).
+
 Create the database credential directly in the cluster before deploying. This command generates a random password for a fresh database; when reusing an existing MySQL volume, set `mysql_password` to the database's current root password because changing the Kubernetes secret does not rotate MySQL credentials. Do not commit generated credentials to the repository.
 
 ### Bash
