@@ -60,37 +60,70 @@ The commands in the rest of the guide run in this SSH session on the **VM**, unl
 
 ## 2. Prepare the Ubuntu host
 
-Update Ubuntu and install the tools used by the remaining steps. Ubuntu's `docker.io` package supplies Docker Engine; using `sudo docker` below avoids adding the login user to Docker's root-equivalent group.
-
-Run on the **VM**:
+Update Ubuntu and install the package that saves firewall rules across reboots. Run on the **VM**:
 
 ```bash
 sudo apt-get update
 sudo DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl docker.io git iptables-persistent openssl
-sudo systemctl enable --now docker
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y iptables-persistent
 ```
 
-Oracle's Ubuntu image may have a final `REJECT` rule in the `INPUT` chain. Rules appended after it will never match. Inspect the chain first on the **VM**:
+If the upgrade requires a reboot, reboot now on the **VM**, wait about a minute, and reconnect with the same `ssh` command:
 
 ```bash
-sudo iptables -L INPUT -n --line-numbers
-```
-
-If the chain has a `REJECT` rule, insert accepts for k3s's default pod and service CIDRs immediately before the first `REJECT`, then save the rules. This only allows traffic sourced from the cluster's internal CIDRs; it does not open these ports to the internet. Run on the **VM**:
-
-```bash
-reject_line="$(sudo iptables -L INPUT -n --line-numbers | awk '$2 == "REJECT" { print $1; exit }')"
-if [ -n "$reject_line" ]; then
-  sudo iptables -I INPUT "$reject_line" -s 10.42.0.0/16 -j ACCEPT
-  sudo iptables -I INPUT "$((reject_line + 1))" -s 10.43.0.0/16 -j ACCEPT
-  sudo netfilter-persistent save
-else
-  printf 'No INPUT REJECT rule found; no rule insertion was needed.\n'
+if [ -f /var/run/reboot-required ]; then
+  sudo reboot
 fi
 ```
 
+Oracle's Ubuntu image has a final `REJECT` rule in both the `INPUT` and `FORWARD` chains. Rules appended after it never match, so k3s pods could not reach the Kubernetes API, CoreDNS, or each other. Inspect both chains first on the **VM**:
+
+```bash
+sudo iptables -L INPUT -n --line-numbers
+sudo iptables -L FORWARD -n --line-numbers
+```
+
+Insert accepts for k3s's default pod (`10.42.0.0/16`) and service (`10.43.0.0/16`) CIDRs immediately before the first `REJECT` in each chain. These rules only allow traffic inside the cluster; they do not open any port to the internet, and SSH remains the only inbound port. The block skips rules that already exist, so it is safe to run again. Run on the **VM**:
+
+```bash
+allow_before_reject() {
+  chain="$1"
+  shift
+  if sudo iptables -C "$chain" "$@" -j ACCEPT 2>/dev/null; then
+    return 0
+  fi
+  reject_line="$(sudo iptables -L "$chain" -n --line-numbers | awk '$2 == "REJECT" { print $1; exit }')"
+  if [ -n "$reject_line" ]; then
+    sudo iptables -I "$chain" "$reject_line" "$@" -j ACCEPT
+  else
+    printf 'No %s REJECT rule found; no insertion needed for %s.\n' "$chain" "$*"
+  fi
+}
+allow_before_reject INPUT -s 10.42.0.0/16
+allow_before_reject INPUT -s 10.43.0.0/16
+allow_before_reject FORWARD -s 10.42.0.0/16
+allow_before_reject FORWARD -d 10.42.0.0/16
+sudo iptables -L INPUT -n --line-numbers
+sudo iptables -L FORWARD -n --line-numbers
+```
+
+Each new `ACCEPT` rule must be listed above the `REJECT` rule in its chain. Save the rules now, **before** installing Docker and k3s, so the saved file contains only Oracle's rules and these accepts, not rules that Docker and k3s create at runtime. Run on the **VM**:
+
+```bash
+sudo netfilter-persistent save
+```
+
 Do not enable UFW on this image; follow Oracle's host-firewall guidance instead. The CIDRs above are k3s defaults. If you later configure different cluster or service CIDRs, adjust these rules to match.
+
+Now install the tools used by the remaining steps. Ubuntu's `docker.io` package supplies Docker Engine; using `sudo docker` below avoids adding the login user to Docker's root-equivalent group. Run on the **VM**:
+
+```bash
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y ca-certificates curl docker.io git openssl
+sudo systemctl enable --now docker
+sudo docker version
+```
+
+The output should include both a Client and a Server section, with `arm64` as the architecture.
 
 ## 3. Install k3s and check the node
 
@@ -104,6 +137,16 @@ kubectl get nodes
 ```
 
 The node should show `Ready`. This kubeconfig is for use on the VM and points to its local k3s API; do not expose the Kubernetes API port publicly.
+
+Confirm that the system pods are running and that pods can resolve cluster DNS, which proves the firewall rules from section 2 work. Run on the **VM**:
+
+```bash
+kubectl -n kube-system rollout status deployment/coredns --timeout=180s
+kubectl -n kube-system get pods
+kubectl run dnstest --rm -i --restart=Never --image=busybox:1.36 -- nslookup kubernetes.default
+```
+
+The `coredns` and `local-path-provisioner` pods should be `Running`, and the DNS test should print an address beginning with `10.43.`. If it times out, see the first troubleshooting entry in section 10 before continuing.
 
 ### References for this step
 
@@ -388,7 +431,7 @@ Run the commands in this section on the **VM** unless a row explicitly says othe
 
 | Symptom | Checks and recovery |
 | --- | --- |
-| Pods cannot reach the Kubernetes API or DNS | Inspect `sudo iptables -L INPUT -n --line-numbers`. Ensure the `10.42.0.0/16` and `10.43.0.0/16` accepts are before the final `REJECT`, then run `sudo netfilter-persistent save`. Check CoreDNS with `kubectl -n kube-system get pods` and inspect workload pod events with `kubectl describe pods`. |
+| Pods cannot reach the Kubernetes API, DNS, or each other (for example, the section 3 DNS test times out) | Inspect `sudo iptables -L INPUT -n --line-numbers` and `sudo iptables -L FORWARD -n --line-numbers`. The `10.42.0.0/16` and `10.43.0.0/16` accepts must be above the first `REJECT` in each chain; if any are missing, run the section 2 firewall block again. Once Docker and k3s are installed, do not run `sudo netfilter-persistent save`, because it would also save their runtime rules. To keep the fix after a reboot, instead add the missing rules (for example, `-A FORWARD -d 10.42.0.0/16 -j ACCEPT`) to `/etc/iptables/rules.v4` above the matching `REJECT` line. Check CoreDNS with `kubectl -n kube-system get pods` and inspect workload pod events with `kubectl describe pods`. |
 | `ImagePullBackOff` | Compare the image shown by `kubectl describe pods` with the manifest tag. Confirm that exact tag appears in `sudo k3s ctr images ls`; rebuild and import it if missing. |
 | A PVC remains `Pending` | Check `kubectl get pvc` and `kubectl -n kube-system get pods` for the `local-path-provisioner`. k3s installs local-path storage by default; do not delete a bound PVC to fix an unrelated image or readiness problem. |
 | Kafka SASL login errors | Verify `app-secrets` contains `kafka-username`, `kafka-password`, and `kafka-jaas-config`, and that the Kafka JAAS password matches `kafka-password`. Check `kubectl logs deployment/kafka` and `kubectl logs deployment/server` / `deployment/consumer`. |
