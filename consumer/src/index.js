@@ -1,16 +1,9 @@
 const { Kafka, Partitioners } = require('kafkajs');
 const mysql = require('mysql2/promise');
 const { createOrderProcessor } = require('./processor');
+const { createMysqlConfig } = require('./mysqlConfig');
 
-const pool = mysql.createPool({
-  host: process.env.MYSQL_HOST || 'mysql-service',
-  user: process.env.MYSQL_USER || 'root',
-  password: process.env.MYSQL_PASSWORD || 'rootpassword',
-  database: process.env.MYSQL_DATABASE || 'appdb',
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-});
+const pool = mysql.createPool(createMysqlConfig());
 
 const kafkaConfig = {
   clientId: 'order-consumer-worker',
