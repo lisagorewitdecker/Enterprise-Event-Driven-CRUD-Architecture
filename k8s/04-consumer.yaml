@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: consumer
-          image: my-app/consumer:v14
+          image: my-app/consumer:v15
           imagePullPolicy: IfNotPresent
           env:
             - name: MYSQL_HOST
@@ -28,6 +28,8 @@ spec:
                   key: mysql-root-password
             - name: MYSQL_DATABASE
               value: "appdb"
+            - name: MYSQL_SSL_CA
+              value: "/etc/mysql-tls/ca.pem"
             - name: KAFKA_BROKER
               value: "kafka-service:9092"
             - name: KAFKA_USERNAME
@@ -40,3 +42,14 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: kafka-password
+          volumeMounts:
+            - name: mysql-tls-ca
+              mountPath: /etc/mysql-tls
+              readOnly: true
+      volumes:
+        - name: mysql-tls-ca
+          secret:
+            secretName: mysql-tls
+            items:
+              - key: ca.pem
+                path: ca.pem

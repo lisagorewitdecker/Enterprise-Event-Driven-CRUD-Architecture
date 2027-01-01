@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: server
-          image: my-app/server:v13
+          image: my-app/server:v14
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5000
@@ -37,6 +37,8 @@ spec:
                   key: api-token
             - name: MYSQL_DATABASE
               value: "appdb"
+            - name: MYSQL_SSL_CA
+              value: "/etc/mysql-tls/ca.pem"
             - name: KAFKA_BROKER
               value: "kafka-service:9092"
             - name: KAFKA_USERNAME
@@ -49,6 +51,10 @@ spec:
                 secretKeyRef:
                   name: app-secrets
                   key: kafka-password
+          volumeMounts:
+            - name: mysql-tls-ca
+              mountPath: /etc/mysql-tls
+              readOnly: true
           resources:
             requests:
               cpu: "100m"
@@ -68,6 +74,13 @@ spec:
               port: 5000
             initialDelaySeconds: 10
             periodSeconds: 10
+      volumes:
+        - name: mysql-tls-ca
+          secret:
+            secretName: mysql-tls
+            items:
+              - key: ca.pem
+                path: ca.pem
 ---
 apiVersion: v1
 kind: Service

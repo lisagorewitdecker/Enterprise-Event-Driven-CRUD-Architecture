@@ -7,7 +7,7 @@ spec:
     - ReadWriteOnce
   resources:
     requests:
-      storage: 2Gi
+      storage: 5Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -28,6 +28,11 @@ spec:
       containers:
         - name: mysql
           image: mysql:8.0
+          args:
+            - --ssl-ca=/etc/mysql-tls/ca.pem
+            - --ssl-cert=/etc/mysql-tls/server-cert.pem
+            - --ssl-key=/etc/mysql-tls/server-key.pem
+            - --require-secure-transport=ON
           env:
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:
@@ -38,13 +43,26 @@ spec:
               value: appdb
           ports:
             - containerPort: 3306
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
           volumeMounts:
             - name: mysql-storage
               mountPath: /var/lib/mysql
+            - name: mysql-tls
+              mountPath: /etc/mysql-tls
+              readOnly: true
       volumes:
         - name: mysql-storage
           persistentVolumeClaim:
             claimName: mysql-pvc
+        - name: mysql-tls
+          secret:
+            secretName: mysql-tls
 ---
 apiVersion: v1
 kind: Service

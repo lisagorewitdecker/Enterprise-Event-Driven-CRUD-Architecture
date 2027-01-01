@@ -56,11 +56,13 @@ spec:
               value: "PLAIN"
             - name: KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL
               value: "PLAIN"
-            - name: KAFKA_LISTENER_NAME_SASL_PLAINTEXT_PLAIN_SASL_JAAS_CONFIG
+            - name: KAFKA_LISTENER_NAME_SASL__PLAINTEXT_PLAIN_SASL_JAAS_CONFIG
               valueFrom:
                 secretKeyRef:
                   name: app-secrets
                   key: kafka-jaas-config
+            - name: KAFKA_OPTS
+              value: "-XX:+ExitOnOutOfMemoryError"
             - name: KAFKA_CONTROLLER_QUORUM_VOTERS
               value: "1@localhost:9093"
             - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
@@ -75,6 +77,8 @@ spec:
               value: "true"
             - name: KAFKA_LOG_DIRS
               value: /var/lib/kafka/data/logs
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms256m -Xmx512m"
             - name: KAFKA_METADATA_LOG_DIR
               value: /var/lib/kafka/data/metadata
             - name: CLUSTER_ID
@@ -82,6 +86,13 @@ spec:
           volumeMounts:
             - name: kafka-storage
               mountPath: /var/lib/kafka/data
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
       volumes:
         - name: kafka-storage
           persistentVolumeClaim:
